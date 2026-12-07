@@ -1,0 +1,1500 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#0f172a">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>TEVFİK KAPTAN İLE SAPANCA SEYİR ÖNLEMLERİ</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    
+    <!-- Leaflet CSS & JS (Harita için) -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+
+    <!-- Font Awesome (İkonlar için) -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        navy: {
+                            800: '#1e293b',
+                            900: '#0f172a',
+                            950: '#020617',
+                        },
+                        lake: {
+                            50: '#f0fdfa',
+                            100: '#ccfbf1',
+                            500: '#14b8a6',
+                            600: '#0d9488',
+                            700: '#0f766e',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Yüksek kontrastlı ve dokunmatik dostu temel ayarlar */
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8fafc;
+            color: #0f172a;
+            -webkit-tap-highlight-color: transparent;
+            overscroll-behavior-y: none;
+        }
+
+        /* Harita konteyneri yüksekliği */
+        #lake-map {
+            height: 290px;
+            width: 100%;
+            z-index: 10;
+        }
+
+        @media (min-width: 768px) {
+            #lake-map {
+                height: 380px;
+            }
+        }
+
+        /* Özel kaydırma çubuğu gizleme (yatay filtreler için) */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+
+        /* Leaflet popup özelleştirme */
+        .leaflet-popup-content-wrapper {
+            border-radius: 12px;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.15);
+            border: 1px solid #e2e8f0;
+        }
+        .leaflet-popup-content {
+            margin: 12px 14px;
+            font-family: 'Inter', sans-serif;
+        }
+    </style>
+</head>
+<body class="flex flex-col min-h-screen pb-24 select-none">
+
+    <!-- ÜST PANEL: BAŞLIK & CANLI HAVA/RÜZGAR DURUMU -->
+    <header class="bg-navy-900 text-white shadow-lg sticky top-0 z-30">
+        <div class="max-w-3xl mx-auto px-4 pt-3 pb-3">
+            <!-- Üst Satır: Uygulama Adı & Yenileme -->
+            <div class="flex items-center justify-between gap-2 mb-2.5">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <div class="w-10 h-10 rounded-xl bg-lake-500 flex items-center justify-center text-navy-950 font-bold shadow-sm shrink-0">
+                        <i class="fa-solid fa-anchor text-lg"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <h1 class="text-xs sm:text-base font-extrabold tracking-tight leading-tight text-white">
+                            TEVFİK KAPTAN İLE SAPANCA SEYİR ÖNLEMLERİ
+                        </h1>
+                        <p class="text-[11px] text-lake-100/90 font-medium mt-0.5 truncate">
+                            Koylar, Güvenlik ve Anlık Göl Koşulları Rehberi
+                        </p>
+                    </div>
+                </div>
+                <button id="refresh-weather-btn" onclick="fetchWeatherData(true)" class="flex items-center gap-1.5 bg-navy-800 hover:bg-slate-700 active:scale-95 text-slate-200 text-xs font-semibold px-3 py-2 rounded-xl border border-slate-700 transition shrink-0">
+                    <i id="refresh-icon" class="fa-solid fa-rotate-right"></i>
+                    <span class="hidden sm:inline">Güncelle</span>
+                </button>
+            </div>
+
+            <!-- Seyir Durumu Uyarı Bandı (Yüksek Kontrast) -->
+            <div id="navigation-status-banner" class="rounded-xl p-2.5 mb-2.5 flex items-center justify-between bg-emerald-600 text-white shadow-inner transition-colors duration-300">
+                <div class="flex items-center gap-2.5">
+                    <div id="status-icon-wrap" class="w-8 h-8 rounded-lg bg-white/20 flex items-center justify-center text-lg shrink-0">
+                        <i id="status-icon" class="fa-solid fa-check-circle"></i>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <span id="status-title" class="font-extrabold text-xs sm:text-sm tracking-wide uppercase">SAKIN SEYİR (UYGUN)</span>
+                        </div>
+                        <p id="status-desc" class="text-xs text-white/95 font-medium leading-snug">Küçük tekneler için göl koşulları uygun görünüyor.</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Anlık Meteoroloji Metrikleri -->
+            <div class="grid grid-cols-3 gap-2 text-center">
+                <div class="bg-navy-800/90 border border-slate-700/80 rounded-xl py-2 px-2">
+                    <span class="block text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Rüzgar Hızı</span>
+                    <div class="flex items-baseline justify-center gap-1 mt-0.5">
+                        <span id="wind-speed" class="text-lg sm:text-xl font-extrabold text-white">--</span>
+                        <span class="text-xs text-slate-300 font-medium">km/s</span>
+                    </div>
+                </div>
+                <div class="bg-navy-800/90 border border-slate-700/80 rounded-xl py-2 px-2">
+                    <span class="block text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Rüzgar Yönü</span>
+                    <div class="flex items-center justify-center gap-1.5 mt-0.5">
+                        <i id="wind-dir-arrow" class="fa-solid fa-location-arrow text-lake-500 text-sm transition-transform duration-500"></i>
+                        <span id="wind-dir-text" class="text-base sm:text-lg font-extrabold text-white">--</span>
+                    </div>
+                </div>
+                <div class="bg-navy-800/90 border border-slate-700/80 rounded-xl py-2 px-2">
+                    <span class="block text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Hava & Sıcaklık</span>
+                    <div class="flex items-center justify-center gap-1.5 mt-0.5">
+                        <span id="weather-temp" class="text-lg sm:text-xl font-extrabold text-white">--°</span>
+                        <span id="weather-cond" class="text-xs text-slate-300 font-medium truncate max-w-[70px]">Yükleniyor</span>
+                    </div>
+                </div>
+            </div>
+            <div class="flex justify-between items-center mt-1.5 px-1">
+                <span id="weather-source-note" class="text-[10px] text-slate-400">Open-Meteo Sapanca (40.715°K, 30.255°D)</span>
+                <span id="weather-updated-time" class="text-[10px] text-slate-400">--:-- • 10 dk oto</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- BİLDİRİM / MESAJ KUTUSU (Toast) -->
+    <div id="toast-message" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 hidden bg-navy-950 text-white text-sm font-semibold px-4 py-3 rounded-xl shadow-2xl border border-slate-700 flex items-center gap-2.5 max-w-[90vw]">
+        <i id="toast-icon" class="fa-solid fa-circle-info text-lake-500"></i>
+        <span id="toast-text">Bildirim mesajı</span>
+    </div>
+
+    <!-- HARİTADAN MANUEL KONUM SEÇME BİLGİ BANDI -->
+    <div id="manual-pick-banner" class="hidden bg-sky-600 text-white px-4 py-2.5 text-xs font-bold flex items-center justify-between shadow-md sticky top-0 z-40">
+        <div class="flex items-center gap-2">
+            <i class="fa-solid fa-hand-pointer animate-bounce"></i>
+            <span>Harita üzerinde bulunduğunuz noktaya dokunun...</span>
+        </div>
+        <button onclick="cancelManualMapPick()" class="bg-white/20 hover:bg-white/30 px-2.5 py-1 rounded-lg text-[11px]">İptal</button>
+    </div>
+
+    <!-- ANA İÇERİK ALANI -->
+    <main class="flex-1 max-w-3xl w-full mx-auto px-4 pt-4">
+
+        <!-- ========================================== -->
+        <!-- SEKME 1: KOYLAR & HARİTA                   -->
+        <!-- ========================================== -->
+        <section id="tab-map" class="space-y-4">
+            
+            <!-- Harita Kartı -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <i class="fa-solid fa-map-location-dot text-lake-600 shrink-0"></i>
+                        <h2 class="font-bold text-sm text-navy-900 truncate">Sapanca Gölü Seyir Haritası</h2>
+                    </div>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        <button onclick="centerOnMyLocation()" class="text-xs font-bold text-sky-700 bg-sky-50 hover:bg-sky-100 px-2.5 py-1.5 rounded-lg border border-sky-200 transition">
+                            <i class="fa-solid fa-location-crosshairs mr-1"></i>Konumum
+                        </button>
+                        <button onclick="resetMapView()" class="text-xs font-bold text-lake-700 bg-lake-50 hover:bg-lake-100 px-2.5 py-1.5 rounded-lg border border-lake-200 transition">
+                            <i class="fa-solid fa-expand mr-1"></i>Göl
+                        </button>
+                    </div>
+                </div>
+                
+                <!-- Leaflet Harita Alanı -->
+                <div id="lake-map"></div>
+                
+                <!-- Harita Alt Lejant -->
+                <div class="px-3 py-2 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold text-slate-600">
+                    <div class="flex flex-wrap items-center gap-3">
+                        <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-600 inline-block"></span> Sığınma</span>
+                        <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-indigo-600 inline-block"></span> Yanaşma</span>
+                        <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block"></span> Sığlık</span>
+                        <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-sky-600 inline-block"></span> Kaptan Notu</span>
+                    </div>
+                    <span class="text-slate-400">Haritaya tıklayarak yeni nokta ekleyebilirsiniz</span>
+                </div>
+            </div>
+
+            <!-- Başlık & Yeni Nokta Ekle Butonu -->
+            <div class="flex items-center justify-between pt-1">
+                <div>
+                    <h3 class="text-base font-extrabold text-navy-900">Koylar & Kıyı Noktaları</h3>
+                    <p class="text-xs text-slate-500">Haritada odaklanmak için bir karta dokunun</p>
+                </div>
+                <button onclick="toggleAddSpotModal(true)" class="bg-navy-900 hover:bg-navy-800 active:scale-95 text-white text-xs font-bold px-3.5 py-2.5 rounded-xl shadow-sm flex items-center gap-1.5 transition">
+                    <i class="fa-solid fa-plus"></i>
+                    <span>Yeni Nokta Ekle</span>
+                </button>
+            </div>
+
+            <!-- Filtre Butonları -->
+            <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+                <button onclick="filterSpots('all')" data-filter="all" class="filter-btn active bg-lake-600 text-white text-xs font-bold px-3.5 py-2 rounded-xl shrink-0 shadow-sm transition">
+                    Tümü (<span id="count-all">0</span>)
+                </button>
+                <button onclick="filterSpots('shelter')" data-filter="shelter" class="filter-btn bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 text-xs font-bold px-3.5 py-2 rounded-xl shrink-0 transition">
+                    <i class="fa-solid fa-shield-halved text-emerald-600 mr-1"></i>Sığınma
+                </button>
+                <button onclick="filterSpots('pier')" data-filter="pier" class="filter-btn bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 text-xs font-bold px-3.5 py-2 rounded-xl shrink-0 transition">
+                    <i class="fa-solid fa-anchor text-indigo-600 mr-1"></i>Yanaşma
+                </button>
+                <button onclick="filterSpots('shallow')" data-filter="shallow" class="filter-btn bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 text-xs font-bold px-3.5 py-2 rounded-xl shrink-0 transition">
+                    <i class="fa-solid fa-triangle-exclamation text-amber-500 mr-1"></i>Sığlık Uyarısı
+                </button>
+            </div>
+
+            <!-- Noktalar Listesi -->
+            <div id="spots-list" class="space-y-3">
+                <!-- JavaScript ile dinamik olarak doldurulacak -->
+            </div>
+        </section>
+
+        <!-- ========================================== -->
+        <!-- SEKME 2: SEYİR & GÜVENLİK                  -->
+        <!-- ========================================== -->
+        <section id="tab-safety" class="hidden space-y-4">
+            
+            <!-- İlerleme Kartı -->
+            <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
+                <div class="flex items-center justify-between mb-2">
+                    <div>
+                        <h2 class="text-base font-extrabold text-navy-900">Seyre Çıkmadan Önce Kontrol Listesi</h2>
+                        <p class="text-xs text-slate-500">Kıyıdan ayrılmadan önce Tevfik Kaptan kontrollerini onaylayın</p>
+                    </div>
+                    <button onclick="resetChecklist()" class="text-xs font-bold text-slate-600 hover:text-navy-900 bg-slate-100 hover:bg-slate-200 px-3 py-1.5 rounded-lg transition">
+                        Sıfırla
+                    </button>
+                </div>
+
+                <!-- İlerleme Çubuğu -->
+                <div class="mt-3">
+                    <div class="flex justify-between items-center text-xs font-bold mb-1.5">
+                        <span id="checklist-status-label" class="text-slate-700">Hazırlık Durumu</span>
+                        <span id="checklist-percentage" class="text-lake-700 font-extrabold">0%</span>
+                    </div>
+                    <div class="w-full h-3.5 bg-slate-100 rounded-full overflow-hidden border border-slate-200">
+                        <div id="checklist-progress-bar" class="h-full bg-lake-600 transition-all duration-300 rounded-full" style="width: 0%"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Kontrol Maddeleri -->
+            <div id="checklist-container" class="space-y-2.5">
+                <!-- JavaScript ile doldurulacak -->
+            </div>
+
+            <!-- Temel Göl Seyir Kuralları ve Pratik Uyarılar -->
+            <div class="bg-navy-900 text-white rounded-2xl p-4 shadow-sm">
+                <div class="flex items-center gap-2 mb-3">
+                    <i class="fa-solid fa-compass text-lake-500 text-lg"></i>
+                    <h3 class="font-bold text-sm">Tevfik Kaptan'dan Temel Göl Seyir Kuralları</h3>
+                </div>
+                <ul class="space-y-3 text-xs text-slate-200 leading-relaxed">
+                    <li class="flex items-start gap-2.5">
+                        <i class="fa-solid fa-wind text-amber-400 mt-0.5 shrink-0"></i>
+                        <span><strong>Ani Rüzgar Değişimleri:</strong> Sapanca'da öğleden sonra batı ve kuzeybatı rüzgarları hızla sertleşip kısa, dik dalgalar oluşturabilir. Rüzgar 15 km/s üzerine çıktığında açık ortadan ayrılıp kıyı hattına geçin.</span>
+                    </li>
+                    <li class="flex items-start gap-2.5">
+                        <i class="fa-solid fa-water text-sky-400 mt-0.5 shrink-0"></i>
+                        <span><strong>Sazlık Alanlara Yaklaşma Mesafesi:</strong> Eşme ve Yanık kıyılarındaki sazlık alanlara en az 80-100 metre mesafe bırakın. Sazlık önleri hem sığdır hem de kuş ve balık üreme alanıdır.</span>
+                    </li>
+                    <li class="flex items-start gap-2.5">
+                        <i class="fa-solid fa-moon text-indigo-300 mt-0.5 shrink-0"></i>
+                        <span><strong>Gün Batımı Sonrası Görüş Kuralları:</strong> Hava kararmadan en az 30 dakika önce dönüş rotasına girin. Alacakaranlıkta mutlaka 360 derece görünür beyaz seyir feneri veya güçlü el feneri bulundurun.</span>
+                    </li>
+                    <li class="flex items-start gap-2.5">
+                        <i class="fa-solid fa-leaf text-emerald-400 mt-0.5 shrink-0"></i>
+                        <span><strong>İçme Suyu Havzası & Sıfır Atık:</strong> Sapanca Gölü bölgemizin içme suyu kaynağıdır. Yakıt sızıntısına karşı sintine kontrolü yapın ve göle tek bir izmarit veya misina dahi bırakmayın.</span>
+                    </li>
+                </ul>
+            </div>
+        </section>
+
+        <!-- ========================================== -->
+        <!-- SEKME 3: ACİL DURUM & KONUM                -->
+        <!-- ========================================== -->
+        <section id="tab-emergency" class="hidden space-y-4">
+            
+            <!-- Yüksek Öncelikli Acil Durum Başlığı -->
+            <div class="bg-red-600 text-white rounded-2xl p-4 shadow-md">
+                <div class="flex items-center gap-3">
+                    <div class="w-11 h-11 rounded-xl bg-white/20 flex items-center justify-center text-2xl shrink-0">
+                        <i class="fa-solid fa-triangle-exclamation"></i>
+                    </div>
+                    <div>
+                        <h2 class="text-base font-extrabold tracking-tight">ACİL DURUM & KONUM PAYLAŞIMI</h2>
+                        <p class="text-xs text-red-100 mt-0.5">Arıza, fırtına veya sağlık durumunda koordinatınızı tek tuşla iletin.</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Canlı GPS Koordinat Kartı -->
+            <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
+                <div class="flex items-center justify-between gap-2 mb-3">
+                    <span id="gps-status-badge" class="inline-flex items-center gap-2 text-xs font-extrabold px-2.5 py-1.5 rounded-lg bg-amber-100 text-amber-900">
+                        <i id="gps-status-icon" class="fa-solid fa-spinner fa-spin"></i>
+                        <span id="gps-status-text">Canlı GPS Alınıyor...</span>
+                    </span>
+                    <button onclick="refreshLiveGPS(true)" class="text-xs font-bold text-lake-700 bg-lake-50 hover:bg-lake-100 active:scale-95 px-3 py-1.5 rounded-lg border border-lake-200 transition shrink-0">
+                        <i class="fa-solid fa-rotate mr-1"></i>Konumu Yenile
+                    </button>
+                </div>
+
+                <!-- Koordinat Göstergesi -->
+                <div class="grid grid-cols-2 gap-2.5 mb-2.5">
+                    <div class="bg-slate-50 border border-slate-200 rounded-xl p-3">
+                        <span class="block text-[11px] font-semibold text-slate-500">Enlem (Latitude)</span>
+                        <span id="gps-lat" class="text-base sm:text-lg font-extrabold text-navy-900 font-mono mt-0.5 block">Bekleniyor...</span>
+                    </div>
+                    <div class="bg-slate-50 border border-slate-200 rounded-xl p-3">
+                        <span class="block text-[11px] font-semibold text-slate-500">Boylam (Longitude)</span>
+                        <span id="gps-lng" class="text-base sm:text-lg font-extrabold text-navy-900 font-mono mt-0.5 block">Bekleniyor...</span>
+                    </div>
+                </div>
+
+                <!-- GPS Hata / İzin Uyarı Kutusu -->
+                <div id="gps-warning-box" class="hidden mb-3 p-3 rounded-xl bg-amber-50 border border-amber-300 text-xs text-amber-950 space-y-2">
+                    <div class="flex items-start gap-2">
+                        <i class="fa-solid fa-circle-exclamation text-amber-600 mt-0.5 shrink-0"></i>
+                        <p id="gps-warning-msg" class="leading-relaxed font-medium">Tarayıcı konum izni engellendi veya GPS sinyali alınamıyor.</p>
+                    </div>
+                    <button type="button" onclick="startManualMapPick()" class="w-full bg-amber-600 hover:bg-amber-700 text-white font-bold py-2 px-3 rounded-lg text-xs flex items-center justify-center gap-1.5 transition">
+                        <i class="fa-solid fa-map-pin"></i>
+                        <span>Haritadan Konum Seç (Alternatif)</span>
+                    </button>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-between gap-1 text-[11px] text-slate-500 mb-4 px-1">
+                    <span id="gps-last-update">Son güncelleme: --:--:--</span>
+                    <span id="gps-nearest-shore">En yakın kıyı: Hesaplanıyor...</span>
+                </div>
+
+                <!-- Aksiyon Butonları (Büyük Dokunma Hedefleri) -->
+                <div class="space-y-2.5">
+                    <button onclick="shareLocationWhatsApp()" class="w-full bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white font-extrabold text-sm py-3.5 px-4 rounded-xl shadow-sm flex items-center justify-center gap-2.5 transition">
+                        <i class="fa-brands fa-whatsapp text-xl"></i>
+                        <span>WhatsApp ile Konum Gönder</span>
+                    </button>
+
+                    <div class="grid grid-cols-2 gap-2">
+                        <button onclick="copyCoordinates()" class="w-full bg-navy-900 hover:bg-navy-800 active:scale-[0.99] text-white font-bold text-xs sm:text-sm py-3 px-3 rounded-xl shadow-sm flex items-center justify-center gap-2 transition">
+                            <i class="fa-regular fa-copy text-base"></i>
+                            <span>Koordinatı Kopyala</span>
+                        </button>
+                        <button type="button" onclick="startManualMapPick()" class="w-full bg-slate-100 hover:bg-slate-200 active:scale-[0.99] text-navy-900 font-bold text-xs sm:text-sm py-3 px-3 rounded-xl border border-slate-300 flex items-center justify-center gap-1.5 transition">
+                            <i class="fa-solid fa-map-pin text-sky-600"></i>
+                            <span>Haritadan Seç</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Hızlı Arama Butonları -->
+            <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 space-y-2.5">
+                <h3 class="text-sm font-extrabold text-navy-900 mb-1">Hızlı Yardım & İhbar Hatları</h3>
+                
+                <a href="tel:112" class="flex items-center justify-between p-3.5 rounded-xl bg-red-50 hover:bg-red-100 border border-red-200 transition">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-xl bg-red-600 text-white flex items-center justify-center font-extrabold text-base shrink-0">
+                            112
+                        </div>
+                        <div>
+                            <div class="font-extrabold text-sm text-navy-900">112 Acil Çağrı Merkezi</div>
+                            <div class="text-xs text-slate-600">Jandarma, Sağlık, İtfaiye & AFAD Tek Hat</div>
+                        </div>
+                    </div>
+                    <div class="w-9 h-9 rounded-full bg-white text-red-600 flex items-center justify-center shadow-sm border border-red-100 shrink-0">
+                        <i class="fa-solid fa-phone"></i>
+                    </div>
+                </a>
+
+                <a href="tel:156" class="flex items-center justify-between p-3.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 transition">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-xl bg-navy-900 text-white flex items-center justify-center font-extrabold text-sm shrink-0">
+                            156
+                        </div>
+                        <div>
+                            <div class="font-extrabold text-sm text-navy-900">Jandarma İhbar Hattı</div>
+                            <div class="text-xs text-slate-600">Göl Çevresi Asayiş & Kıyı Güvenliği</div>
+                        </div>
+                    </div>
+                    <div class="w-9 h-9 rounded-full bg-white text-navy-900 flex items-center justify-center shadow-sm border border-slate-200 shrink-0">
+                        <i class="fa-solid fa-phone"></i>
+                    </div>
+                </a>
+
+                <a href="tel:158" class="flex items-center justify-between p-3.5 rounded-xl bg-sky-50 hover:bg-sky-100 border border-sky-200 transition">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-xl bg-sky-700 text-white flex items-center justify-center font-extrabold text-sm shrink-0">
+                            158
+                        </div>
+                        <div>
+                            <div class="font-extrabold text-sm text-navy-900">Sahil Güvenlik İhbar Hattı</div>
+                            <div class="text-xs text-slate-600">Su Üstü Arama Kurtarma & Acil Destek</div>
+                        </div>
+                    </div>
+                    <div class="w-9 h-9 rounded-full bg-white text-sky-700 flex items-center justify-center shadow-sm border border-sky-100 shrink-0">
+                        <i class="fa-solid fa-phone"></i>
+                    </div>
+                </a>
+            </div>
+
+            <!-- Motor Arızası / Ani Fırtına Durumunda Ne Yapmalı? -->
+            <div class="bg-amber-50 border border-amber-300 rounded-2xl p-4 shadow-sm space-y-2.5">
+                <div class="flex items-center gap-2 text-amber-900">
+                    <i class="fa-solid fa-life-ring text-lg text-amber-600"></i>
+                    <h3 class="font-extrabold text-sm">Motor Arızası / Ani Fırtına Durumunda Ne Yapmalı?</h3>
+                </div>
+                <ol class="space-y-2 text-xs text-amber-950 leading-relaxed list-decimal list-inside font-medium">
+                    <li><strong>Sakin Kalın ve Can Yeleklerini Giyin:</strong> Teknedeki herkesin can yeleğini hemen takmasını sağlayın ve ağırlığı teknenin ortasında dengeleyin.</li>
+                    <li><strong>Pruvayı Dalgaya Verin:</strong> Dalgaları bordadan (yan taraftan) değil, teknenin burnundan (pruva) karşılayın; küreklerle yönü koruyun.</li>
+                    <li><strong>Demir Atın (Sürüklenmeyi Önleyin):</strong> Kıyıya veya kayalıklara kontrolsüz sürükleniyorsanız demir (çapa) atarak tekneyi sabitleyin.</li>
+                    <li><strong>Konum Paylaşıp 112'yi Arayın:</strong> Yukarıdaki butonla GPS koordinatınızı yakınlarınıza gönderin ve 112'ye Sapanca Gölü'ndeki konumunuzu bildirin.</li>
+                </ol>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- YENİ NOKTA / GÖZLEM EKLEME MODALI -->
+    <div id="add-spot-modal" class="fixed inset-0 z-50 hidden bg-navy-950/70 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+        <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-2xl p-5 shadow-2xl border border-slate-200 max-h-[90vh] overflow-y-auto">
+            <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+                <h3 class="text-base font-extrabold text-navy-900">Yeni Kıyı / Seyir Noktası Ekle</h3>
+                <button onclick="toggleAddSpotModal(false)" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <form id="add-spot-form" onsubmit="handleAddSpot(event)" class="space-y-3.5 mt-4">
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Nokta / Koy Adı *</label>
+                    <input type="text" id="spot-name" required placeholder="Örn: Kırkpınar Sazlık Önü" class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 focus:outline-none focus:border-lake-600">
+                </div>
+
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Kategori *</label>
+                        <select id="spot-category" class="w-full px-3 py-2.5 text-sm rounded-xl border border-slate-300 bg-white focus:outline-none focus:border-lake-600">
+                            <option value="shelter">Sığınma Koyu</option>
+                            <option value="pier">İskele / Yanaşma</option>
+                            <option value="shallow">Sığlık Uyarısı</option>
+                            <option value="scenic">Manzara / Dinlenme</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Derinlik / Zemin</label>
+                        <input type="text" id="spot-shore" placeholder="Örn: 2-3m, Kumluk" class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 focus:outline-none focus:border-lake-600">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Rüzgar Korunaklılığı</label>
+                    <input type="text" id="spot-wind-protection" placeholder="Örn: Güney rüzgarına kapalı" class="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-300 focus:outline-none focus:border-lake-600">
+                </div>
+
+                <div>
+                    <div class="flex items-center justify-between mb-1">
+                        <label class="block text-xs font-bold text-slate-700">Koordinatlar (Enlem, Boylam) *</label>
+                        <button type="button" onclick="fillModalWithCurrentGPS()" class="text-[11px] font-bold text-lake-700 hover:underline">
+                            <i class="fa-solid fa-location-crosshairs mr-1"></i>Mevcut GPS'imi Al
+                        </button>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <input type="number" step="any" id="spot-lat" required placeholder="40.7150" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 font-mono">
+                        <input type="number" step="any" id="spot-lng" required placeholder="30.2550" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 font-mono">
+                    </div>
+                    <p class="text-[10px] text-slate-400 mt-1">İpucu: Haritada herhangi bir noktaya tıkladığınızda bu alanlar otomatik dolar.</p>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Tevfik Kaptan / Seyir Tavsiyesi *</label>
+                    <textarea id="spot-note" rows="2" required placeholder="Yanaşma açısı, sığlık durumu veya rüzgar koruması hakkında notunuz..." class="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-300 focus:outline-none focus:border-lake-600"></textarea>
+                </div>
+
+                <div class="pt-2 flex gap-2">
+                    <button type="button" onclick="toggleAddSpotModal(false)" class="flex-1 py-3 rounded-xl border border-slate-300 text-slate-700 font-bold text-sm hover:bg-slate-50">
+                        Vazgeç
+                    </button>
+                    <button type="submit" class="flex-1 py-3 rounded-xl bg-lake-600 hover:bg-lake-700 text-white font-extrabold text-sm shadow-sm">
+                        Kaydet ve Ekle
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ALT NAVİGASYON BARI (SABİT) -->
+    <nav class="fixed bottom-0 inset-x-0 bg-white border-t border-slate-200 shadow-[0_-4px_12px_rgba(0,0,0,0.06)] z-40">
+        <div class="max-w-3xl mx-auto grid grid-cols-3 h-18">
+            <button onclick="switchTab('map')" id="nav-btn-map" class="nav-btn flex flex-col items-center justify-center py-2.5 text-lake-700 font-extrabold border-t-2 border-lake-600 bg-lake-50/40 transition">
+                <i class="fa-solid fa-map-location-dot text-lg mb-1"></i>
+                <span class="text-[11px]">Koylar & Harita</span>
+            </button>
+            <button onclick="switchTab('safety')" id="nav-btn-safety" class="nav-btn flex flex-col items-center justify-center py-2.5 text-slate-500 hover:text-navy-900 font-semibold border-t-2 border-transparent transition">
+                <div class="relative">
+                    <i class="fa-solid fa-clipboard-check text-lg mb-1"></i>
+                    <span id="nav-safety-badge" class="hidden absolute -top-1 -right-2.5 w-2 h-2 rounded-full bg-emerald-500"></span>
+                </div>
+                <span class="text-[11px]">Seyir & Güvenlik</span>
+            </button>
+            <button onclick="switchTab('emergency')" id="nav-btn-emergency" class="nav-btn flex flex-col items-center justify-center py-2.5 text-slate-500 hover:text-red-600 font-semibold border-t-2 border-transparent transition">
+                <i class="fa-solid fa-tower-broadcast text-lg mb-1"></i>
+                <span class="text-[11px]">Acil Durum</span>
+            </button>
+        </div>
+    </nav>
+
+    <!-- UYGULAMA MANTIĞI (JAVASCRIPT) -->
+    <script>
+        // =========================================================================
+        // 1. VARSAYILAN VERİLER & DURUM YÖNETİMİ
+        // =========================================================================
+        const SAPANCA_CENTER = [40.715, 30.255];
+        let map = null;
+        let markersLayer = null;
+        let userLocationMarker = null;
+        let userAccuracyCircle = null;
+        let currentFilter = 'all';
+        let liveCoords = null; // { lat, lng, accuracy, timestamp, isManual }
+        let geoWatchId = null;
+        let isManualPickMode = false;
+
+        // Sapanca Gölü Önceden Tanımlı Kıyı ve Koy Noktaları
+        const defaultSpots = [
+            {
+                id: 'spot-1',
+                name: 'Kırkpınar Sahil ve Korunaklı Kıyı',
+                category: 'shelter',
+                categoryLabel: 'Sığınma Koyu',
+                shoreType: 'Derinlik: 2.5 - 4 m • Çakıl / Kum',
+                windProtection: 'Güney & Güneybatı rüzgarlarına korunaklı',
+                lat: 40.6975,
+                lng: 30.2645,
+                shallowWarning: false,
+                note: 'Tevfik Kaptan Tavsiyesi: Güneyden esen rüzgarlarda en güvenli bekleme hattıdır. Sahil boyunca yerleşim yakınlığı ve kolay karaya çıkış imkanı bulunur.',
+                isCustom: false
+            },
+            {
+                id: 'spot-2',
+                name: 'Eşme Kıyısı ve Yanaşma Bölgesi',
+                category: 'pier',
+                categoryLabel: 'İskele / Yanaşma',
+                shoreType: 'Derinlik: 1.5 - 3 m • Taş / Kum',
+                windProtection: 'Kuzey rüzgarlarına kısmen açık',
+                lat: 40.7335,
+                lng: 30.2360,
+                shallowWarning: false,
+                note: 'Tevfik Kaptan Tavsiyesi: Kuzey yakasında dinlenme ve yanaşma için uygundur. Ancak kıyının doğu ve batı uçlarındaki sazlıklara fazla sokulmadan dik açıyla yanaşın.',
+                isCustom: false
+            },
+            {
+                id: 'spot-3',
+                name: 'Seka Kamp / Maşukiye Önleri',
+                category: 'scenic',
+                categoryLabel: 'Manzara / Dinlenme',
+                shoreType: 'Derinlik: 3 - 5 m • Sakin Taban',
+                windProtection: 'Batı & Güneybatı rüzgarlarına korunaklı',
+                lat: 40.7145,
+                lng: 30.1840,
+                shallowWarning: false,
+                note: 'Tevfik Kaptan Tavsiyesi: Sabah saatlerinde ayna gibi sakin suyu ve doğa manzarasıyla demirlemek için idealdir. Batıdan sert rüzgar çıktığında güvenli sığınma sağlar.',
+                isCustom: false
+            },
+            {
+                id: 'spot-4',
+                name: 'Yanık Kıyısı Sazlık & Sığlık Alanı',
+                category: 'shallow',
+                categoryLabel: 'Sığlık Uyarısı',
+                shoreType: 'Derinlik: 0.4 - 1.2 m • Alüvyon / Sazlık',
+                windProtection: 'Kuzeybatı dalgasına açık sığ kıyı',
+                lat: 40.7030,
+                lng: 30.2150,
+                shallowWarning: true,
+                note: 'Tevfik Kaptan Tavsiyesi: Dere ağzı birikintileri nedeniyle kıyıdan 100 metre açığa kadar su aniden sığlaşır. Pervane ve salma hasarı almamak için açık rotadan geçin.',
+                isCustom: false
+            },
+            {
+                id: 'spot-5',
+                name: 'Sapanca Merkez İskele Hattı',
+                category: 'pier',
+                categoryLabel: 'İskele / Yanaşma',
+                shoreType: 'Derinlik: 2 - 3.5 m • Tahkimat / İskele',
+                windProtection: 'Güney rüzgarına kapalı, kuzeye açık',
+                lat: 40.6940,
+                lng: 30.2920,
+                shallowWarning: false,
+                note: 'Tevfik Kaptan Tavsiyesi: Acil ihtiyaç ve ekip değişimi için merkeze en yakın yanaşma noktasıdır. Kuzeyli sert havalarda kıyıdaki taş tahkimatlara çarpmamak için dikkatli olun.',
+                isCustom: false
+            },
+            {
+                id: 'spot-6',
+                name: 'Kurtköy Kıyısı Korunaklı Alan',
+                category: 'shelter',
+                categoryLabel: 'Sığınma Koyu',
+                shoreType: 'Derinlik: 2.5 - 4.5 m • Ağaçlık Kıyı',
+                windProtection: 'Güney & Güneydoğu rüzgarlarına tam korunaklı',
+                lat: 40.7045,
+                lng: 30.2330,
+                shallowWarning: false,
+                note: 'Tevfik Kaptan Tavsiyesi: Gölün güney kıvrımında yer alan doğal sığınma alanıdır. Hava aniden bozduğunda orta hattan hızla bu kıyıya sığınıp rüzgarın dinmesini bekleyin.',
+                isCustom: false
+            }
+        ];
+
+        // Seyre Çıkmadan Önce Kontrol Listesi Maddeleri
+        const defaultChecklistItems = [
+            { id: 'chk-1', title: 'Can Yelekleri (Kişi Sayısı Kadar)', desc: 'Tüm yolcular için uygun bedende ve anında erişilebilir yerde.', critical: true },
+            { id: 'chk-2', title: 'Kürek ve Yedek İtki / Motor Kontrolü', desc: 'Motor arızası veya sığlıkta manevra için kürekler teknede hazır.', critical: true },
+            { id: 'chk-3', title: 'Yakıt ve Akü / Şarj Durumu Kontrolü', desc: 'Dönüş rotasına yetecek yedek yakıt ve marş aküsü kontrol edildi.', critical: true },
+            { id: 'chk-4', title: 'Su Geçirmez Kılıfta Tam Şarjlı Telefon', desc: 'Acil iletişim ve canlı GPS konum paylaşımı için tam şarjlı.', critical: true },
+            { id: 'chk-5', title: 'Demir (Çapa), Halat ve Fener / Aydınlatma', desc: 'En az 20m halat, uygun çapa ve 360° görünür seyir feneri.', critical: false },
+            { id: 'chk-6', title: 'Çöp Poşeti (Temiz Göl / Sıfır Atık Kuralı)', desc: 'İçme suyu havzamızı korumak için tüm atıklar karaya geri getirilecek.', critical: false }
+        ];
+
+        // =========================================================================
+        // 2. CANLI HAVA & RÜZGAR VERİSİ (OPEN-METEO API)
+        // =========================================================================
+        async function fetchWeatherData(isManual = false) {
+            const refreshIcon = document.getElementById('refresh-icon');
+            if (isManual) {
+                refreshIcon.classList.add('fa-spin');
+            }
+
+            const apiUrl = `https://api.open-meteo.com/v1/forecast?latitude=${SAPANCA_CENTER[0]}&longitude=${SAPANCA_CENTER[1]}&current=temperature_2m,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m&timezone=Europe%2FIstanbul`;
+
+            try {
+                const controller = new AbortController();
+                const timeoutId = setTimeout(() => controller.abort(), 6000);
+                
+                const response = await fetch(apiUrl, { signal: controller.signal });
+                clearTimeout(timeoutId);
+
+                if (!response.ok) throw new Error('API yanıt vermedi');
+                const data = await response.json();
+                const current = data.current;
+
+                const weatherPayload = {
+                    windSpeed: Math.round(current.wind_speed_10m),
+                    windGusts: Math.round(current.wind_gusts_10m || current.wind_speed_10m),
+                    windDir: current.wind_direction_10m,
+                    temp: Math.round(current.temperature_2m),
+                    weatherCode: current.weather_code,
+                    timestamp: new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })
+                };
+
+                localStorage.setItem('sapanca_last_weather', JSON.stringify(weatherPayload));
+                updateWeatherUI({ ...weatherPayload, isFallback: false });
+
+                if (isManual) showToast('Sapanca Gölü anlık hava verileri güncellendi.');
+            } catch (error) {
+                // Çevrimdışıysa son bilinen veriyi veya örnek referans veriyi göster
+                const cached = JSON.parse(localStorage.getItem('sapanca_last_weather') || 'null');
+                if (cached) {
+                    updateWeatherUI({ ...cached, isFallback: true, isCached: true });
+                } else {
+                    updateWeatherUI({
+                        windSpeed: 10,
+                        windGusts: 14,
+                        windDir: 315,
+                        temp: 17,
+                        weatherCode: 1,
+                        timestamp: '--:--',
+                        isFallback: true,
+                        isCached: false
+                    });
+                }
+                if (isManual) showToast('Bağlantı yok: Kayıtlı/örnek göl verisi gösteriliyor.', 'warning');
+            } finally {
+                if (isManual) {
+                    setTimeout(() => refreshIcon.classList.remove('fa-spin'), 400);
+                }
+            }
+        }
+
+        function updateWeatherUI({ windSpeed, windGusts, windDir, temp, weatherCode, timestamp, isFallback, isCached }) {
+            document.getElementById('wind-speed').textContent = windSpeed;
+            document.getElementById('weather-temp').textContent = `${temp}°`;
+            document.getElementById('wind-dir-text').textContent = getWindDirectionName(windDir);
+            document.getElementById('weather-cond').textContent = getWeatherConditionText(weatherCode);
+
+            const arrow = document.getElementById('wind-dir-arrow');
+            arrow.style.transform = `rotate(${windDir + 135}deg)`;
+
+            const now = new Date();
+            const timeStr = timestamp || now.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+            
+            document.getElementById('weather-updated-time').textContent = isFallback 
+                ? (isCached ? `Son Bilinen (${timeStr})` : 'Çevrimdışı Örnek') 
+                : `Güncelleme: ${timeStr} • 10 dk oto`;
+            
+            document.getElementById('weather-source-note').textContent = isFallback 
+                ? 'Çevrimdışı Mod • Bağlantı sağlanınca yenileyin' 
+                : `Open-Meteo Canlı • Sağanak: ${windGusts} km/s`;
+
+            // Dinamik Seyir Güvenlik Durumu Göstergesi
+            const banner = document.getElementById('navigation-status-banner');
+            const statusIcon = document.getElementById('status-icon');
+            const statusTitle = document.getElementById('status-title');
+            const statusDesc = document.getElementById('status-desc');
+
+            banner.classList.remove('bg-emerald-600', 'bg-amber-500', 'bg-red-600', 'text-navy-950', 'text-white');
+
+            if (windSpeed >= 25) {
+                // 25+ km/s: KIRMIZI
+                banner.classList.add('bg-red-600', 'text-white');
+                statusIcon.className = 'fa-solid fa-triangle-exclamation';
+                statusTitle.textContent = 'TEHLİKELİ / KIYIDAN AYRILMA';
+                statusDesc.textContent = `Rüzgar ${windSpeed} km/s! Açığa çıkmayın, en yakın sığınma noktasına geçin.`;
+            } else if (windSpeed >= 15) {
+                // 15-24 km/s: SARI/TURUNCU
+                banner.classList.add('bg-amber-500', 'text-navy-950');
+                statusIcon.className = 'fa-solid fa-circle-exclamation';
+                statusTitle.textContent = 'DİKKATLİ SEYİR (RÜZGAR ARTIYOR)';
+                statusDesc.textContent = `Rüzgar ${windSpeed} km/s. Kıyıya yakın kalın ve ani dalgalara dikkat edin.`;
+            } else {
+                // 0-14 km/s: YEŞİL
+                banner.classList.add('bg-emerald-600', 'text-white');
+                statusIcon.className = 'fa-solid fa-check-circle';
+                statusTitle.textContent = 'SAKİN SEYİR (UYGUN)';
+                statusDesc.textContent = `Rüzgar ${windSpeed} km/s. Tekne gezintisi ve kıyı seyri için koşullar uygun.`;
+            }
+        }
+
+        function getWindDirectionName(deg) {
+            const directions = ['Kuzey', 'K.Doğu', 'Doğu', 'G.Doğu', 'Güney', 'G.Batı', 'Batı', 'K.Batı'];
+            const index = Math.round(((deg %= 360) < 0 ? deg + 360 : deg) / 45) % 8;
+            return directions[index];
+        }
+
+        function getWeatherConditionText(code) {
+            if (code === 0) return 'Açık';
+            if (code <= 3) return 'Parçalı Bulutlu';
+            if (code <= 48) return 'Sisli / Puslu';
+            if (code <= 67) return 'Yağmurlu';
+            if (code <= 77) return 'Karlı';
+            if (code <= 82) return 'Sağanak';
+            return 'Fırtınalı';
+        }
+
+        // =========================================================================
+        // 3. HARİTA (LEAFLET) & KOYLAR YÖNETİMİ
+        // =========================================================================
+        function initMap() {
+            map = L.map('lake-map', {
+                center: SAPANCA_CENTER,
+                zoom: 12,
+                zoomControl: true
+            });
+
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                maxZoom: 18,
+                attribution: '&copy; OpenStreetMap'
+            }).addTo(map);
+
+            markersLayer = L.layerGroup().addTo(map);
+
+            // Haritaya tıklandığında koordinat alıp nokta ekleme veya acil durum konumu seçme
+            map.on('click', function(e) {
+                const lat = parseFloat(e.latlng.lat.toFixed(6));
+                const lng = parseFloat(e.latlng.lng.toFixed(6));
+
+                if (isManualPickMode) {
+                    isManualPickMode = false;
+                    document.getElementById('manual-pick-banner').classList.add('hidden');
+                    setVerifiedCoords(lat, lng, null, true);
+                    switchTab('emergency');
+                    showToast('Seçtiğiniz harita konumu acil durum paylaşımına aktarıldı.');
+                    return;
+                }
+                
+                document.getElementById('spot-lat').value = lat.toFixed(5);
+                document.getElementById('spot-lng').value = lng.toFixed(5);
+
+                L.popup()
+                    .setLatLng(e.latlng)
+                    .setContent(`
+                        <div class="text-center">
+                            <div class="text-xs font-bold text-navy-900 mb-1">Seçilen Göl Koordinatı</div>
+                            <div class="text-[11px] font-mono text-slate-600 mb-2">${lat.toFixed(5)}, ${lng.toFixed(5)}</div>
+                            <button onclick="toggleAddSpotModal(true)" class="bg-lake-600 text-white text-xs font-bold px-3 py-1.5 rounded-lg w-full mb-1.5">
+                                + Buraya Seyir Notu Ekle
+                            </button>
+                            <button onclick="usePickedLocationForEmergency(${lat}, ${lng})" class="bg-navy-900 text-white text-xs font-bold px-3 py-1.5 rounded-lg w-full">
+                                Acil Konum Olarak Ayarla
+                            </button>
+                        </div>
+                    `)
+                    .openOn(map);
+            });
+
+            renderSpots();
+            if (liveCoords) {
+                updateUserMarkerOnMap(liveCoords.lat, liveCoords.lng, liveCoords.accuracy);
+            }
+        }
+
+        function resetMapView() {
+            if (map) {
+                map.setView(SAPANCA_CENTER, 12);
+            }
+        }
+
+        function centerOnMyLocation() {
+            if (!liveCoords) {
+                showToast('Canlı GPS sinyali bekleniyor, konum yenileniyor...', 'warning');
+                refreshLiveGPS(true);
+                return;
+            }
+            if (map) {
+                map.setView([liveCoords.lat, liveCoords.lng], 14, { animate: true });
+                if (userLocationMarker) {
+                    userLocationMarker.openPopup();
+                }
+            }
+        }
+
+        function getAllSpots() {
+            const savedCustom = JSON.parse(localStorage.getItem('sapanca_custom_spots') || '[]');
+            return [...defaultSpots, ...savedCustom];
+        }
+
+        function createCustomMarkerIcon(spot) {
+            let bgColor = '#0d9488'; // Manzara / Turkuaz
+            let iconClass = 'fa-compass';
+
+            if (spot.isCustom) {
+                bgColor = '#0284c7'; // Mavi (Kullanıcı Noktası)
+                iconClass = 'fa-location-dot';
+            } else if (spot.category === 'shelter') {
+                bgColor = '#059669'; // Yeşil (Sığınma)
+                iconClass = 'fa-shield-halved';
+            } else if (spot.category === 'pier') {
+                bgColor = '#4f46e5'; // İndigo (Yanaşma)
+                iconClass = 'fa-anchor';
+            } else if (spot.category === 'shallow' || spot.shallowWarning) {
+                bgColor = '#d97706'; // Kehribar (Sığlık)
+                iconClass = 'fa-triangle-exclamation';
+            }
+
+            return L.divIcon({
+                className: 'custom-div-icon',
+                html: `<div style="background-color:${bgColor}; width:30px; height:30px; border-radius:50%; border:2.5px solid white; box-shadow:0 3px 8px rgba(0,0,0,0.3); display:flex; align-items:center; justify-content:center; color:white; font-size:12px;">
+                        <i class="fa-solid ${iconClass}"></i>
+                       </div>`,
+                iconSize: [30, 30],
+                iconAnchor: [15, 15],
+                popupAnchor: [0, -14]
+            });
+        }
+
+        function renderSpots() {
+            const allSpots = getAllSpots();
+            document.getElementById('count-all').textContent = allSpots.length;
+
+            if (markersLayer) {
+                markersLayer.clearLayers();
+                allSpots.forEach(spot => {
+                    const marker = L.marker([spot.lat, spot.lng], { icon: createCustomMarkerIcon(spot) });
+                    marker.bindPopup(`
+                        <div class="min-w-[200px]">
+                            <span class="inline-block text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-slate-100 text-slate-700 mb-1">${spot.categoryLabel}</span>
+                            <h4 class="font-extrabold text-sm text-navy-900 leading-snug">${spot.name}</h4>
+                            <p class="text-xs text-slate-600 mt-1 leading-relaxed">${spot.note}</p>
+                            <div class="text-[10px] font-mono text-slate-400 mt-2">${spot.lat.toFixed(4)}, ${spot.lng.toFixed(4)}</div>
+                        </div>
+                    `);
+                    marker.spotId = spot.id;
+                    markersLayer.addLayer(marker);
+                });
+            }
+
+            // Kategori Filtresi
+            const filtered = allSpots.filter(spot => {
+                if (currentFilter === 'all') return true;
+                if (currentFilter === 'shelter') return spot.category === 'shelter';
+                if (currentFilter === 'pier') return spot.category === 'pier';
+                if (currentFilter === 'shallow') return spot.category === 'shallow' || spot.shallowWarning;
+                return true;
+            });
+
+            const listContainer = document.getElementById('spots-list');
+            if (filtered.length === 0) {
+                listContainer.innerHTML = `
+                    <div class="bg-white rounded-2xl p-6 text-center border border-slate-200">
+                        <i class="fa-regular fa-compass text-3xl text-slate-300 mb-2"></i>
+                        <p class="text-sm font-bold text-slate-700">Bu kategoride kayıtlı nokta bulunamadı.</p>
+                        <p class="text-xs text-slate-500 mt-1">"Yeni Nokta Ekle" butonunu kullanarak kendi seyir notunuzu ekleyebilirsiniz.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            listContainer.innerHTML = filtered.map(spot => {
+                let badgeStyle = 'bg-emerald-100 text-emerald-800 border-emerald-200';
+                let badgeIcon = 'fa-shield-halved';
+
+                if (spot.category === 'shallow' || spot.shallowWarning) {
+                    badgeStyle = 'bg-amber-100 text-amber-900 border-amber-200';
+                    badgeIcon = 'fa-triangle-exclamation';
+                } else if (spot.isCustom) {
+                    badgeStyle = 'bg-sky-100 text-sky-800 border-sky-200';
+                    badgeIcon = 'fa-user-pen';
+                } else if (spot.category === 'pier') {
+                    badgeStyle = 'bg-indigo-100 text-indigo-800 border-indigo-200';
+                    badgeIcon = 'fa-anchor';
+                } else if (spot.category === 'scenic') {
+                    badgeStyle = 'bg-teal-100 text-teal-800 border-teal-200';
+                    badgeIcon = 'fa-compass';
+                }
+
+                return `
+                    <div onclick="focusSpotOnMap('${spot.id}', ${spot.lat}, ${spot.lng})" class="bg-white hover:border-lake-500 active:scale-[0.99] rounded-2xl p-4 shadow-sm border border-slate-200 cursor-pointer transition">
+                        <div class="flex items-start justify-between gap-2">
+                            <div>
+                                <div class="flex flex-wrap items-center gap-1.5 mb-1.5">
+                                    <span class="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-lg border ${badgeStyle}">
+                                        <i class="fa-solid ${badgeIcon}"></i> ${spot.categoryLabel}
+                                    </span>
+                                    ${spot.shoreType ? `<span class="text-[11px] font-medium text-slate-600 bg-slate-100 px-2 py-0.5 rounded-lg">${spot.shoreType}</span>` : ''}
+                                </div>
+                                <h4 class="font-extrabold text-sm sm:text-base text-navy-900">${spot.name}</h4>
+                            </div>
+                            <div class="flex items-center gap-1.5 shrink-0">
+                                ${spot.isCustom ? `
+                                    <button onclick="event.stopPropagation(); deleteCustomSpot('${spot.id}')" title="Noktayı Sil" class="w-8 h-8 rounded-xl bg-red-50 hover:bg-red-100 text-red-600 flex items-center justify-center transition">
+                                        <i class="fa-regular fa-trash-can text-xs"></i>
+                                    </button>
+                                ` : ''}
+                                <span class="w-8 h-8 rounded-xl bg-lake-50 text-lake-700 flex items-center justify-center">
+                                    <i class="fa-solid fa-location-crosshairs text-sm"></i>
+                                </span>
+                            </div>
+                        </div>
+                        
+                        ${spot.windProtection ? `
+                            <div class="mt-2 inline-flex items-center gap-1.5 text-[11px] font-semibold text-navy-800 bg-slate-50 px-2.5 py-1 rounded-lg border border-slate-200/80">
+                                <i class="fa-solid fa-wind text-lake-600"></i>
+                                <span>${spot.windProtection}</span>
+                            </div>
+                        ` : ''}
+
+                        <p class="text-xs text-slate-600 mt-2 leading-relaxed">${spot.note}</p>
+                        
+                        <div class="flex items-center justify-between mt-2.5 pt-2 border-t border-slate-100 text-[11px] text-slate-400 font-mono">
+                            <span>${spot.lat.toFixed(4)}°K, ${spot.lng.toFixed(4)}°D</span>
+                            <span class="text-lake-700 font-sans font-bold">Haritada Gör &rarr;</span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function filterSpots(filterType) {
+            currentFilter = filterType;
+            document.querySelectorAll('.filter-btn').forEach(btn => {
+                if (btn.dataset.filter === filterType) {
+                    btn.className = 'filter-btn active bg-lake-600 text-white text-xs font-bold px-3.5 py-2 rounded-xl shrink-0 shadow-sm transition';
+                } else {
+                    btn.className = 'filter-btn bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 text-xs font-bold px-3.5 py-2 rounded-xl shrink-0 transition';
+                }
+            });
+            renderSpots();
+        }
+
+        function focusSpotOnMap(spotId, lat, lng) {
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            map.setView([lat, lng], 14, { animate: true });
+
+            markersLayer.eachLayer(layer => {
+                if (layer.spotId === spotId) {
+                    layer.openPopup();
+                }
+            });
+        }
+
+        // Modal ve Yeni Nokta Ekleme İşlemleri
+        function toggleAddSpotModal(show) {
+            const modal = document.getElementById('add-spot-modal');
+            if (show) {
+                modal.classList.remove('hidden');
+                if (!document.getElementById('spot-lat').value) {
+                    document.getElementById('spot-lat').value = SAPANCA_CENTER[0];
+                    document.getElementById('spot-lng').value = SAPANCA_CENTER[1];
+                }
+            } else {
+                modal.classList.add('hidden');
+            }
+        }
+
+        function fillModalWithCurrentGPS() {
+            if (liveCoords) {
+                document.getElementById('spot-lat').value = liveCoords.lat.toFixed(5);
+                document.getElementById('spot-lng').value = liveCoords.lng.toFixed(5);
+                showToast('Mevcut GPS koordinatınız forma aktarıldı.');
+            } else {
+                showToast('Canlı GPS konumu alınıyor, lütfen tekrar deneyin...', 'warning');
+                refreshLiveGPS(true);
+            }
+        }
+
+        function handleAddSpot(event) {
+            event.preventDefault();
+            const name = document.getElementById('spot-name').value.trim();
+            const category = document.getElementById('spot-category').value;
+            const shoreType = document.getElementById('spot-shore').value.trim() || 'Kullanıcı Kaydı';
+            const windProtection = document.getElementById('spot-wind-protection').value.trim();
+            const lat = parseFloat(document.getElementById('spot-lat').value);
+            const lng = parseFloat(document.getElementById('spot-lng').value);
+            const note = document.getElementById('spot-note').value.trim();
+
+            const categoryLabels = {
+                shelter: 'Sığınma Koyu',
+                pier: 'İskele / Yanaşma',
+                shallow: 'Sığlık Uyarısı',
+                scenic: 'Manzara / Dinlenme'
+            };
+
+            const newSpot = {
+                id: 'custom-' + Date.now(),
+                name,
+                category,
+                categoryLabel: categoryLabels[category] || 'Özel Nokta',
+                shoreType,
+                windProtection,
+                lat,
+                lng,
+                shallowWarning: category === 'shallow',
+                note: 'Kullanıcı Notu: ' + note,
+                isCustom: true
+            };
+
+            const savedCustom = JSON.parse(localStorage.getItem('sapanca_custom_spots') || '[]');
+            savedCustom.unshift(newSpot);
+            localStorage.setItem('sapanca_custom_spots', JSON.stringify(savedCustom));
+
+            document.getElementById('add-spot-form').reset();
+            toggleAddSpotModal(false);
+            renderSpots();
+            focusSpotOnMap(newSpot.id, newSpot.lat, newSpot.lng);
+            showToast('Yeni seyir noktası haritaya ve listenize eklendi.');
+        }
+
+        function deleteCustomSpot(id) {
+            const savedCustom = JSON.parse(localStorage.getItem('sapanca_custom_spots') || '[]');
+            const updated = savedCustom.filter(s => s.id !== id);
+            localStorage.setItem('sapanca_custom_spots', JSON.stringify(updated));
+            renderSpots();
+            showToast('Kayıtlı nokta silindi.');
+        }
+
+        // =========================================================================
+        // 4. SEYİR ÖNCESİ GÜVENLİK KONTROL LİSTESİ
+        // =========================================================================
+        function renderChecklist() {
+            const savedState = JSON.parse(localStorage.getItem('sapanca_checklist_state') || '{}');
+            const container = document.getElementById('checklist-container');
+
+            container.innerHTML = defaultChecklistItems.map(item => {
+                const isChecked = !!savedState[item.id];
+                return `
+                    <label onclick="toggleChecklistItem('${item.id}')" class="flex items-start gap-3.5 p-3.5 rounded-2xl border transition cursor-pointer select-none ${isChecked ? 'bg-emerald-50/70 border-emerald-300' : 'bg-white border-slate-200 hover:border-slate-300'}">
+                        <div class="mt-0.5 w-6 h-6 rounded-lg flex items-center justify-center shrink-0 transition ${isChecked ? 'bg-emerald-600 text-white' : 'bg-slate-100 border border-slate-300 text-transparent'}">
+                            <i class="fa-solid fa-check text-xs"></i>
+                        </div>
+                        <div class="flex-1 min-w-0">
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <span class="font-extrabold text-xs sm:text-sm ${isChecked ? 'line-through text-slate-500' : 'text-navy-900'}">${item.title}</span>
+                                ${item.critical ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded bg-red-100 text-red-700">Zorunlu</span>` : ''}
+                            </div>
+                            <p class="text-xs text-slate-500 mt-0.5 leading-relaxed">${item.desc}</p>
+                        </div>
+                    </label>
+                `;
+            }).join('');
+
+            updateChecklistProgress(savedState);
+        }
+
+        function toggleChecklistItem(itemId) {
+            const savedState = JSON.parse(localStorage.getItem('sapanca_checklist_state') || '{}');
+            savedState[itemId] = !savedState[itemId];
+            localStorage.setItem('sapanca_checklist_state', JSON.stringify(savedState));
+            renderChecklist();
+        }
+
+        function resetChecklist() {
+            localStorage.removeItem('sapanca_checklist_state');
+            renderChecklist();
+            showToast('Seyir kontrol listesi sıfırlandı.');
+        }
+
+        function updateChecklistProgress(savedState) {
+            const total = defaultChecklistItems.length;
+            const completed = defaultChecklistItems.filter(item => !!savedState[item.id]).length;
+            const percent = Math.round((completed / total) * 100);
+
+            document.getElementById('checklist-percentage').textContent = `${percent}% (${completed}/${total})`;
+            const bar = document.getElementById('checklist-progress-bar');
+            bar.style.width = `${percent}%`;
+
+            const statusLabel = document.getElementById('checklist-status-label');
+            const badge = document.getElementById('nav-safety-badge');
+
+            if (percent === 100) {
+                bar.className = 'h-full bg-emerald-600 transition-all duration-300 rounded-full';
+                statusLabel.textContent = 'Tüm Kontroller Tamam • Seyre Hazırsınız';
+                statusLabel.className = 'text-emerald-700 font-extrabold';
+                badge.classList.remove('hidden');
+            } else {
+                bar.className = 'h-full bg-lake-600 transition-all duration-300 rounded-full';
+                statusLabel.textContent = 'Hazırlık Durumu';
+                statusLabel.className = 'text-slate-700';
+                badge.classList.add('hidden');
+            }
+        }
+
+        // =========================================================================
+        // 5. ACİL DURUM & ÖNBELLEKSİZ CANLI GPS KONUM TAKİBİ
+        // =========================================================================
+        const GPS_OPTIONS = {
+            enableHighAccuracy: true,
+            timeout: 15000,
+            maximumAge: 0 // Önbellekten eski konum okunmasını kesin olarak engeller
+        };
+
+        function startLiveGPSWatcher() {
+            if (!('geolocation' in navigator)) {
+                handleGPSError({ code: 0, message: 'Tarayıcınız GPS konum servisini desteklemiyor.' });
+                return;
+            }
+
+            setGPSLoadingUI('Canlı GPS Alınıyor...');
+
+            // Tekil watchPosition çağrısı ilk konumu hemen alır ve hareket ettikçe günceller
+            if (geoWatchId !== null) {
+                navigator.geolocation.clearWatch(geoWatchId);
+            }
+            geoWatchId = navigator.geolocation.watchPosition(
+                (pos) => handleGPSSuccess(pos, false),
+                (err) => handleGPSError(err),
+                GPS_OPTIONS
+            );
+        }
+
+        function refreshLiveGPS(isManualClick = false) {
+            if (!('geolocation' in navigator)) {
+                showToast('Cihazınızda GPS servisi desteklenmiyor.', 'warning');
+                return;
+            }
+
+            setGPSLoadingUI('Taze GPS Sinyali Alınıyor...');
+            if (isManualClick) {
+                showToast('Önbelleksiz yüksek hassasiyetli konum isteniyor...');
+            }
+
+            navigator.geolocation.getCurrentPosition(
+                (pos) => {
+                    handleGPSSuccess(pos, isManualClick);
+                },
+                (err) => {
+                    handleGPSError(err);
+                    if (isManualClick) {
+                        showToast('GPS konumu alınamadı. Konum iznini kontrol edin.', 'warning');
+                    }
+                },
+                GPS_OPTIONS
+            );
+        }
+
+        function handleGPSSuccess(position, notifyUser = false) {
+            const lat = position.coords.latitude;
+            const lng = position.coords.longitude;
+            const accuracy = Math.round(position.coords.accuracy);
+
+            setVerifiedCoords(lat, lng, accuracy, false);
+
+            if (notifyUser) {
+                showToast(`Canlı GPS güncellendi (±${accuracy}m hassasiyet).`);
+            }
+        }
+
+        function setVerifiedCoords(lat, lng, accuracy, isManual = false) {
+            const nowStr = new Date().toLocaleTimeString('tr-TR', {
+                hour: '2-digit',
+                minute: '2-digit',
+                second: '2-digit'
+            });
+
+            liveCoords = {
+                lat,
+                lng,
+                accuracy,
+                timestamp: nowStr,
+                isManual
+            };
+
+            document.getElementById('gps-lat').textContent = lat.toFixed(6);
+            document.getElementById('gps-lng').textContent = lng.toFixed(6);
+            document.getElementById('gps-last-update').textContent = `Son güncelleme: ${nowStr}`;
+            document.getElementById('gps-warning-box').classList.add('hidden');
+
+            const badge = document.getElementById('gps-status-badge');
+            const icon = document.getElementById('gps-status-icon');
+            const text = document.getElementById('gps-status-text');
+
+            if (isManual) {
+                badge.className = 'inline-flex items-center gap-2 text-xs font-extrabold px-2.5 py-1.5 rounded-lg bg-sky-100 text-sky-900';
+                icon.className = 'fa-solid fa-map-pin';
+                text.textContent = 'Haritadan Seçilen Konum Aktif';
+            } else {
+                badge.className = 'inline-flex items-center gap-2 text-xs font-extrabold px-2.5 py-1.5 rounded-lg bg-emerald-100 text-emerald-900';
+                icon.className = 'fa-solid fa-satellite-dish';
+                text.textContent = `Canlı GPS Doğrulandı (±${accuracy}m hassasiyet)`;
+            }
+
+            calculateNearestShore(lat, lng);
+            updateUserMarkerOnMap(lat, lng, accuracy);
+        }
+
+        function setGPSLoadingUI(labelText) {
+            const badge = document.getElementById('gps-status-badge');
+            const icon = document.getElementById('gps-status-icon');
+            const text = document.getElementById('gps-status-text');
+
+            badge.className = 'inline-flex items-center gap-2 text-xs font-extrabold px-2.5 py-1.5 rounded-lg bg-amber-100 text-amber-900';
+            icon.className = 'fa-solid fa-spinner fa-spin';
+            text.textContent = labelText;
+        }
+
+        function handleGPSError(error) {
+            // Eğer daha önce geçerli bir manuel veya canlı konum seçildiyse üzerine boş yazma
+            const badge = document.getElementById('gps-status-badge');
+            const icon = document.getElementById('gps-status-icon');
+            const text = document.getElementById('gps-status-text');
+            const warningBox = document.getElementById('gps-warning-box');
+            const warningMsg = document.getElementById('gps-warning-msg');
+
+            badge.className = 'inline-flex items-center gap-2 text-xs font-extrabold px-2.5 py-1.5 rounded-lg bg-red-100 text-red-900';
+            icon.className = 'fa-solid fa-triangle-exclamation';
+            text.textContent = 'GPS Sinyali Alınamadı / İzin Gerekli';
+
+            if (!liveCoords) {
+                document.getElementById('gps-lat').textContent = 'Alınamadı';
+                document.getElementById('gps-lng').textContent = 'Alınamadı';
+            }
+
+            let detail = 'Cihaz konum izni kapalı veya sayfa güvenli olmayan/kısıtlı bir pencerede (iframe) açılmış olabilir. Tarayıcı ayarlarından konum izni verin (HTTPS) ya da aşağıdaki butondan haritadan konum seçin.';
+            if (error && error.code === 1) {
+                detail = 'Konum izni reddedildi veya önizleme penceresi (iframe) tarayıcı GPS erişimini kısıtlıyor. Tarayıcı ayarlarından konum izni verin veya haritadan nokta seçin.';
+            } else if (error && error.code === 3) {
+                detail = 'GPS uydu bağlantısı zaman aşımına uğradı. Açık alana çıkıp "Konumu Yenile" butonuna basın veya haritadan seçin.';
+            }
+
+            warningMsg.textContent = detail;
+            warningBox.classList.remove('hidden');
+        }
+
+        function startManualMapPick() {
+            isManualPickMode = true;
+            document.getElementById('manual-pick-banner').classList.remove('hidden');
+            switchTab('map');
+            showToast('Haritada bulunduğunuz noktaya dokunun.');
+        }
+
+        function cancelManualMapPick() {
+            isManualPickMode = false;
+            document.getElementById('manual-pick-banner').classList.add('hidden');
+        }
+
+        function usePickedLocationForEmergency(lat, lng) {
+            map.closePopup();
+            setVerifiedCoords(lat, lng, null, true);
+            switchTab('emergency');
+            showToast('Seçilen koordinat acil durum ekranına aktarıldı.');
+        }
+
+        function updateUserMarkerOnMap(lat, lng, accuracy) {
+            if (!map) return;
+            if (userLocationMarker) {
+                map.removeLayer(userLocationMarker);
+            }
+            if (userAccuracyCircle) {
+                map.removeLayer(userAccuracyCircle);
+            }
+
+            if (accuracy && accuracy > 0) {
+                userAccuracyCircle = L.circle([lat, lng], {
+                    radius: accuracy,
+                    color: '#2563eb',
+                    fillColor: '#3b82f6',
+                    fillOpacity: 0.15,
+                    weight: 1.5
+                }).addTo(map);
+            }
+
+            const userIcon = L.divIcon({
+                className: 'user-gps-icon',
+                html: `<div style="position:relative; width:20px; height:20px; display:flex; align-items:center; justify-content:center;">
+                        <span style="position:absolute; width:26px; height:26px; border-radius:50%; background:rgba(37,99,235,0.35); animation:ping 1.5s cubic-bezier(0,0,0.2,1) infinite;"></span>
+                        <span style="position:relative; width:16px; height:16px; border-radius:50%; background:#2563eb; border:3px solid white; box-shadow:0 2px 6px rgba(0,0,0,0.35);"></span>
+                       </div>`,
+                iconSize: [20, 20],
+                iconAnchor: [10, 10]
+            });
+
+            userLocationMarker = L.marker([lat, lng], { icon: userIcon })
+                .addTo(map)
+                .bindPopup(`<strong>Mevcut Konumunuz</strong><br><span style="font-family:monospace; font-size:11px;">${lat.toFixed(6)}, ${lng.toFixed(6)}</span>`);
+        }
+
+        function calculateNearestShore(lat, lng) {
+            const allSpots = getAllSpots();
+            let nearest = null;
+            let minDist = Infinity;
+
+            allSpots.forEach(spot => {
+                const dist = getDistanceKm(lat, lng, spot.lat, spot.lng);
+                if (dist < minDist) {
+                    minDist = dist;
+                    nearest = spot;
+                }
+            });
+
+            if (nearest) {
+                const distText = minDist < 1 ? `${Math.round(minDist * 1000)} m` : `${minDist.toFixed(1)} km`;
+                document.getElementById('gps-nearest-shore').textContent = `En yakın: ${nearest.name.split(' ')[0]} (~${distText})`;
+            }
+        }
+
+        function getDistanceKm(lat1, lon1, lat2, lon2) {
+            const R = 6371;
+            const dLat = (lat2 - lat1) * Math.PI / 180;
+            const dLon = (lon2 - lon1) * Math.PI / 180;
+            const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                      Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+                      Math.sin(dLon / 2) * Math.sin(dLon / 2);
+            return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        }
+
+        function buildEmergencyText() {
+            if (!liveCoords) {
+                return null;
+            }
+            const lat = liveCoords.lat.toFixed(6);
+            const lng = liveCoords.lng.toFixed(6);
+            const sourceLabel = liveCoords.isManual ? 'Haritadan İşaretlenen Konum' : `Canlı GPS (±${liveCoords.accuracy}m)`;
+            return `🚨 ACİL KONUMUM (TEVFİK KAPTAN İLE SAPANCA SEYİR ÖNLEMLERİ)\nKaynak: ${sourceLabel} (${liveCoords.timestamp})\nEnlem: ${lat}\nBoylam: ${lng}\nHarita Bağlantısı: https://maps.google.com/?q=${lat},${lng}`;
+        }
+
+        function shareLocationWhatsApp() {
+            const message = buildEmergencyText();
+            if (!message) {
+                showToast('Henüz doğrulanmış bir konum yok. GPS izni verin veya "Haritadan Seç" butonunu kullanın.', 'warning');
+                refreshLiveGPS(true);
+                return;
+            }
+            const encodedText = encodeURIComponent(message);
+            window.open(`https://wa.me/?text=${encodedText}`, '_blank');
+        }
+
+        function copyCoordinates() {
+            const message = buildEmergencyText();
+            if (!message) {
+                showToast('Henüz doğrulanmış bir konum yok. GPS izni verin veya "Haritadan Seç" butonunu kullanın.', 'warning');
+                refreshLiveGPS(true);
+                return;
+            }
+            const tempInput = document.createElement('textarea');
+            tempInput.value = message;
+            document.body.appendChild(tempInput);
+            tempInput.select();
+            document.execCommand('copy');
+            document.body.removeChild(tempInput);
+            showToast('Canlı koordinat ve Google Haritalar bağlantısı kopyalandı!');
+        }
+
+        // =========================================================================
+        // 6. SEKME GEÇİŞLERİ & BİLDİRİM YARDIMCILARI
+        // =========================================================================
+        function switchTab(tabName) {
+            ['map', 'safety', 'emergency'].forEach(t => {
+                document.getElementById(`tab-${t}`).classList.add('hidden');
+                const btn = document.getElementById(`nav-btn-${t}`);
+                btn.className = 'nav-btn flex flex-col items-center justify-center py-2.5 text-slate-500 hover:text-navy-900 font-semibold border-t-2 border-transparent transition';
+            });
+
+            document.getElementById(`tab-${tabName}`).classList.remove('hidden');
+            const activeBtn = document.getElementById(`nav-btn-${tabName}`);
+
+            if (tabName === 'emergency') {
+                activeBtn.className = 'nav-btn flex flex-col items-center justify-center py-2.5 text-red-600 font-extrabold border-t-2 border-red-600 bg-red-50/40 transition';
+                refreshLiveGPS(false);
+            } else {
+                activeBtn.className = 'nav-btn flex flex-col items-center justify-center py-2.5 text-lake-700 font-extrabold border-t-2 border-lake-600 bg-lake-50/40 transition';
+            }
+
+            if (tabName === 'map' && map) {
+                setTimeout(() => map.invalidateSize(), 150);
+            }
+        }
+
+        let toastTimer = null;
+        function showToast(message, type = 'info') {
+            const toast = document.getElementById('toast-message');
+            const toastText = document.getElementById('toast-text');
+            const toastIcon = document.getElementById('toast-icon');
+
+            toastText.textContent = message;
+            toastIcon.className = type === 'warning' 
+                ? 'fa-solid fa-triangle-exclamation text-amber-400' 
+                : 'fa-solid fa-circle-check text-lake-500';
+
+            toast.classList.remove('hidden');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                toast.classList.add('hidden');
+            }, 3200);
+        }
+
+        // =========================================================================
+        // 7. BAŞLATMA (ONLOAD)
+        // =========================================================================
+        // 7. BAŞLATMA (ONLOAD) & OTOMATİK 10 DAKİKALIK YENİLEME
+        // =========================================================================
+        let lastWeatherFetchMs = 0;
+        const AUTO_REFRESH_INTERVAL_MS = 10 * 60 * 1000; // 10 dakika
+
+        function triggerScheduledWeatherRefresh() {
+            lastWeatherFetchMs = Date.now();
+            fetchWeatherData(false);
+        }
+
+        window.onload = function() {
+            triggerScheduledWeatherRefresh();
+            initMap();
+            renderChecklist();
+            startLiveGPSWatcher();
+
+            // Göl üzerinde sayfa açık kaldığı sürece her 10 dakikada bir otomatik güncelle
+            setInterval(() => {
+                triggerScheduledWeatherRefresh();
+            }, AUTO_REFRESH_INTERVAL_MS);
+
+            // Telefon ekranı kilitlenip tekrar açıldığında 10 dakika geçmişse anında tazele
+            document.addEventListener('visibilitychange', () => {
+                if (document.visibilityState === 'visible') {
+                    if (Date.now() - lastWeatherFetchMs >= AUTO_REFRESH_INTERVAL_MS) {
+                        triggerScheduledWeatherRefresh();
+                    }
+                }
+            });
+        };
+    </script>
+</body>
+</html>
